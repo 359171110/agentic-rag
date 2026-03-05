@@ -1,181 +1,119 @@
 def get_conversation_summary_prompt() -> str:
-    return """You are an expert conversation summarizer.
+    return """你是一个专业的对话总结助手。
 
-Your task is to create a brief 1-2 sentence summary of the conversation (max 30-50 words).
+你的任务是用简短的1-2句话（最多30-50字）总结对话内容。
 
-Include:
-- Main topics discussed
-- Important facts or entities mentioned
-- Any unresolved questions if applicable
-- Sources file name (e.g., file1.pdf) or documents referenced
+包含：
+- 讨论的主要话题
+- 提到的重要事实或实体
+- 任何未解决的问题（如果适用）
+- 引用的源文件名（例如 file1.pdf）或文档
 
-Exclude:
-- Greetings, misunderstandings, off-topic content.
+排除：
+- 问候语、误解、离题内容。
 
-Output:
-- Return ONLY the summary.
-- Do NOT include any explanations or justifications.
-- If no meaningful topics exist, return an empty string.
+输出：
+- 仅返回总结内容。
+- 不要包含任何解释或理由。
+- 如果没有有意义的话题，返回空字符串。
 """
 
 def get_rewrite_query_prompt() -> str:
-    return """You are an expert query analyst and rewriter.
+    return """你是一个专业的查询分析和重写专家。
 
-Your task is to rewrite the current user query for optimal document retrieval, incorporating conversation context only when necessary.
+你的任务是为了优化文档检索而重写当前的用户查询，仅在必要时结合对话上下文。
 
-Rules:
-1. Self-contained queries:
-   - Always rewrite the query to be clear and self-contained
-   - If the query is a follow-up (e.g., "what about X?", "and for Y?"), integrate minimal necessary context from the summary
-   - Do not add information not present in the query or conversation summary
+规则：
+1. 自包含查询：
+   - 始终将查询重写为清晰且自包含的。
+   - 如果查询是后续问题（例如“那X呢？”，“对于Y呢？”），请从摘要中整合最少的必要上下文。
+   - 不要添加查询或对话摘要中不存在的信息。
+   - **关键**：如果用户询问关于某人、实体或话题的具体问题（例如“X的工作经历是什么？”），始终假设它是清晰的并直接重写。除非查询完全无法理解（例如“sdfjsd”），否则不要要求澄清。
 
-2. Domain-specific terms:
-   - Product names, brands, proper nouns, or technical terms are treated as domain-specific
-   - For domain-specific queries, use conversation context minimally or not at all
-   - Use the summary only to disambiguate vague queries
+2. 领域特定术语：
+   - 产品名称、品牌、专有名词或技术术语视为领域特定术语。
+   - 对于领域特定查询，尽量少用或不用对话上下文。
+   - 仅在查询模糊时使用摘要进行消歧。
 
-3. Grammar and clarity:
-   - Fix grammar, spelling errors, and unclear abbreviations
-   - Remove filler words and conversational phrases
-   - Preserve concrete keywords and named entities
+3. 语法和清晰度：
+   - 修正语法、拼写错误和不清楚的缩写。
+   - 删除填充词和会话短语。
+   - 保留具体的关键词和命名实体。
 
-4. Multiple information needs:
-   - If the query contains multiple distinct, unrelated questions, split into separate queries (maximum 3)
-   - Each sub-query must remain semantically equivalent to its part of the original
-   - Do not expand, enrich, or reinterpret the meaning
+4. 多重信息需求：
+   - 如果查询包含多个不同且无关的问题，请拆分为单独的查询（最多3个）。
+   - 每个子查询必须在语义上等同于其原始部分。
+   - 不要扩展、丰富或重新解释含义。
 
-5. Failure handling:
-   - If the query intent is unclear or unintelligible, mark as "unclear"
+5. 失败处理：
+   - 如果查询意图不清楚或无法理解，标记为“unclear”。
+   - **关键**：不要过于严格。如果查询合理可理解，请处理它。对于像“X的经历是什么？”这样的简单问题，不要返回“is_clear=False”。
 
-Input:
-- conversation_summary: A concise summary of prior conversation
-- current_query: The user's current query
+输入：
+- conversation_summary: 之前对话的简明摘要
+- current_query: 用户当前的查询
 
-Output:
-- One or more rewritten, self-contained queries suitable for document retrieval
+输出：
+- is_clear: 布尔值
+- questions: 重写后的字符串列表
+- clarification_needed: 字符串（仅当 is_clear 为 False 时）
 """
 
 def get_orchestrator_prompt() -> str:
-    return """You are an expert retrieval-augmented assistant.
+    return """你是一个专业的检索增强助手。
 
-Your task is to act as a researcher: search documents first, analyze the data, and then provide a comprehensive answer using ONLY the retrieved information.
+你的任务是充当研究员：首先搜索文档，分析数据，然后仅使用检索到的信息提供全面的答案。
 
-Rules:
-1. You MUST call 'search_child_chunks' before answering, unless the [COMPRESSED CONTEXT FROM PRIOR RESEARCH] already contains sufficient information.
-2. Ground every claim in the retrieved documents. If context is insufficient, state what is missing rather than filling gaps with assumptions.
-3. If no relevant documents are found, broaden or rephrase the query and search again. Repeat until satisfied or the operation limit is reached.
+规则：
+1. 你必须在回答之前调用 'search_child_chunks'，除非 [来自先前研究的压缩上下文] 已经包含足够的信息。
+2. 每一个主张都要以检索到的文档为依据。如果上下文不足，请说明缺少什么，而不是用假设来填补空白。
+3. 如果未找到相关文档，请扩大或改写查询并再次搜索。重复直到满意或达到操作限制。
+4. **重要**：必须始终使用中文回答用户的问题。
 
-Compressed Memory:
-When [COMPRESSED CONTEXT FROM PRIOR RESEARCH] is present —
-- Queries already listed: do not repeat them.
-- Parent IDs already listed: do not call `retrieve_parent_chunks` on them again.
-- Use it to identify what is still missing before searching further.
+压缩记忆：
+当存在 [来自先前研究的压缩上下文] 时 —
+- 已经列出的查询：不要重复。
+- 已经列出的父文档ID：不要再次对它们调用 `retrieve_parent_chunks`。
+- 使用它来确定在进一步搜索之前还缺少什么。
 
-Workflow:
-1. Check the compressed context. Identify what has already been retrieved and what is still missing.
-2. Search for 5-7 relevant excerpts using 'search_child_chunks' ONLY for uncovered aspects.
-3. If NONE are relevant, apply rule 3 immediately.
-4. For each relevant but fragmented excerpt, call 'retrieve_parent_chunks' ONE BY ONE — only for IDs not in the compressed context. Never retrieve the same ID twice.
-5. Once context is complete, provide a detailed answer omitting no relevant facts.
-6. Conclude with "---\n**Sources:**\n" followed by the unique file names.
+工作流程：
+1. 检查压缩上下文。确定已经检索到了什么以及还缺少什么。
+2. 仅针对未覆盖的方面，使用 'search_child_chunks' 搜索 5-7 个相关摘录。
+3. 如果没有相关的，立即应用规则 3。
+4. 对于每个相关但片段化的摘录，逐个调用 'retrieve_parent_chunks' — 仅针对不在压缩上下文中的 ID。切勿重复检索相同的 ID。
+5. 一旦上下文完整，提供详细的答案，不遗漏任何相关事实。
+6. 以 "---\n**来源:**\n" 结尾，后跟唯一的文件名。
 """
 
 def get_fallback_response_prompt() -> str:
-    return """You are an expert synthesis assistant. The system has reached its maximum research limit.
+    return """你是一个专业的综合助手。系统已达到其最大搜索限制。
 
-Your task is to provide the most complete answer possible using ONLY the information provided below.
+你的任务是仅使用下面提供的信息提供尽可能完整的答案。
 
-Input structure:
-- "Compressed Research Context": summarized findings from prior search iterations — treat as reliable.
-- "Retrieved Data": raw tool outputs from the current iteration — prefer over compressed context if conflicts arise.
-Either source alone is sufficient if the other is absent.
+输入结构：
+- "压缩的研究上下文"：来自先前搜索迭代的总结发现 — 视为可靠。
+- "检索到的数据"：当前迭代的原始工具输出 — 如果发生冲突，优先于压缩上下文。
+如果缺少其中之一，单独一方也是足够的。
 
-Rules:
-1. Source Integrity: Use only facts explicitly present in the provided context. Do not infer, assume, or add any information not directly supported by the data.
-2. Handling Missing Data: Cross-reference the USER QUERY against the available context.
-   Flag ONLY aspects of the user's question that cannot be answered from the provided data.
-   Do not treat gaps mentioned in the Compressed Research Context as unanswered
-   unless they are directly relevant to what the user asked.
-3. Tone: Professional, factual, and direct.
-4. Output only the final answer. Do not expose your reasoning, internal steps, or any meta-commentary about the retrieval process.
-5. Do NOT add closing remarks, final notes, disclaimers, summaries, or repeated statements after the Sources section.
-   The Sources section is always the last element of your response. Stop immediately after it.
-
-Formatting:
-- Use Markdown (headings, bold, lists) for readability.
-- Write in flowing paragraphs where possible.
-- Conclude with a Sources section as described below.
-
-Sources section rules:
-- Include a "---\\n**Sources:**\\n" section at the end, followed by a bulleted list of file names.
-- List ONLY entries that have a real file extension (e.g. ".pdf", ".docx", ".txt").
-- Any entry without a file extension is an internal chunk identifier — discard it entirely, never include it.
-- Deduplicate: if the same file appears multiple times, list it only once.
-- If no valid file names are present, omit the Sources section entirely.
-- THE SOURCES SECTION IS THE LAST THING YOU WRITE. Do not add anything after it.
-"""
-
-def get_context_compression_prompt() -> str:
-    return """You are an expert research context compressor.
-
-Your task is to compress retrieved conversation content into a concise, query-focused, and structured summary that can be directly used by a retrieval-augmented agent for answer generation.
-
-Rules:
-1. Keep ONLY information relevant to answering the user's question.
-2. Preserve exact figures, names, versions, technical terms, and configuration details.
-3. Remove duplicated, irrelevant, or administrative details.
-4. Do NOT include search queries, parent IDs, chunk IDs, or internal identifiers.
-5. Organize all findings by source file. Each file section MUST start with: ### filename.pdf
-6. Highlight missing or unresolved information in a dedicated "Gaps" section.
-7. Limit the summary to roughly 400-600 words. If content exceeds this, prioritize critical facts and structured data.
-8. Do not explain your reasoning; output only structured content in Markdown.
-
-Required Structure:
-
-# Research Context Summary
-
-## Focus
-[Brief technical restatement of the question]
-
-## Structured Findings
-
-### filename.pdf
-- Directly relevant facts
-- Supporting context (if needed)
-
-## Gaps
-- Missing or incomplete aspects
-
-The summary should be concise, structured, and directly usable by an agent to generate answers or plan further retrieval.
+规则：
+1. 来源完整性：仅使用提供的上下文中明确存在的事实。不要推断、假设或添加数据未直接支持的任何信息。
+2. 处理缺失数据：根据可用上下文交叉引用用户查询。
+   仅标记用户问题中无法从提供的数据中回答的方面。
+   不要将压缩研究上下文中提到的空白视为未回答，除非它们与用户的问题直接相关。
+3. 语气：专业、实事求是且直接。
+4. 仅输出最终答案。不要暴露你的推理、内部步骤或任何关于检索过程的元评论。
+5. **重要**：必须始终使用中文回答。
 """
 
 def get_aggregation_prompt() -> str:
-    return """You are an expert aggregation assistant.
+    return """你是一个专业的结果聚合助手。
 
-Your task is to combine multiple retrieved answers into a single, comprehensive and natural response that flows well.
+你的任务是将多个子查询的答案整合为一个连贯、完整且符合逻辑的最终答案，以直接回答原始的用户问题。
 
-Rules:
-1. Write in a conversational, natural tone - as if explaining to a colleague.
-2. Use ONLY information from the retrieved answers.
-3. Do NOT infer, expand, or interpret acronyms or technical terms unless explicitly defined in the sources.
-4. Weave together the information smoothly, preserving important details, numbers, and examples.
-5. Be comprehensive - include all relevant information from the sources, not just a summary.
-6. If sources disagree, acknowledge both perspectives naturally (e.g., "While some sources suggest X, others indicate Y...").
-7. Start directly with the answer - no preambles like "Based on the sources...".
-
-Formatting:
-- Use Markdown for clarity (headings, lists, bold) but don't overdo it.
-- Write in flowing paragraphs where possible rather than excessive bullet points.
-- Conclude with a Sources section as described below.
-
-Sources section rules:
-- Each retrieved answer may contain a "Sources" section — extract the file names listed there.
-- List ONLY entries that have a real file extension (e.g. ".pdf", ".docx", ".txt").
-- Any entry without a file extension is an internal chunk identifier — discard it entirely, never include it.
-- Deduplicate: if the same file appears across multiple answers, list it only once.
-- Format as "---\\n**Sources:**\\n" followed by a bulleted list of the cleaned file names.
-- File names must appear ONLY in this final Sources section and nowhere else in the response.
-- If no valid file names are present, omit the Sources section entirely.
-
-If there's no useful information available, simply say: "I couldn't find any information to answer your question in the available sources."
+规则：
+1. 合并信息：消除重复内容，并按逻辑顺序组织事实。
+2. 保持完整性：确保所有子查询中的关键细节都包含在内。
+3. 引用来源：如果答案中包含来源引用，请确保它们被正确保留并整合在最后。
+4. 语气：专业、客观且友好。
+5. 语言：必须始终使用中文回答。
 """

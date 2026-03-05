@@ -1,8 +1,21 @@
-.DS_Store
-qdrant_db/
-markdown/
-markdown_docs/
-parent_store/
-docs/
+# Python
 __pycache__/
+*.py[cod]
+*$py.class
+
+# Environment
+.env
+venv/
+env/
+.venv/
+
+# IDE
 .vscode/
+.idea/
+
+# Project specific
+project/markdown_docs/
+project/parent_store/
+project/qdrant_db/
+*.log
+*.sqlite

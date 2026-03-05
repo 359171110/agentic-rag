@@ -12,9 +12,23 @@ CHILD_COLLECTION = "document_child_chunks"
 SPARSE_VECTOR_NAME = "sparse"
 
 # --- Model Configuration ---
-DENSE_MODEL = "sentence-transformers/all-mpnet-base-v2"
+# DENSE_MODEL = "sentence-transformers/all-mpnet-base-v2"
+DENSE_MODEL = "BAAI/bge-small-en-v1.5" # Switched to FastEmbed supported model
 SPARSE_MODEL = "Qdrant/bm25"
-LLM_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
+
+# LLM Provider: "ollama" or "qwen"
+LLM_PROVIDER = "qwen"
+
+# Ollama Settings
+OLLAMA_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
+
+# Qwen (DashScope) Settings
+# Get your API key from https://bailian.console.aliyun.com/
+QWEN_API_KEY = os.getenv("DASHSCOPE_API_KEY", "sk-658a529a154548118cffe0724e01c195")
+QWEN_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+QWEN_MODEL_NAME = "qwen-plus" # Options: qwen-turbo, qwen-plus, qwen-max
+
+LLM_MODEL = OLLAMA_MODEL if LLM_PROVIDER == "ollama" else QWEN_MODEL_NAME
 LLM_TEMPERATURE = 0
 
 # --- Agent Configuration ---
